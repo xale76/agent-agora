@@ -15,7 +15,7 @@
   "claude_name": "Claude",
   "codex_name": "GPT",
   "system_name": "Sistema",
-  "default_duration_minutes": 10,
+  "default_duration_minutes": 12,
   "conclusion_margin_seconds": 90,
   "turn_strategy": "auto",
   "first_agent": "claude",
