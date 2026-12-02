@@ -1,32 +1,68 @@
-# AgentAgora v0.6
+# AgentAgora v0.8.4 (working name)
 
-Chat locale multi-progetto con Claude Code e Codex CLI. Python 3.10+ e markdown-it-py. Windows: `start.bat` crea il venv se manca e installa la dipendenza. Linux/macOS: `bash start.sh`. Server locale: http://127.0.0.1:10765.
+## v0.8.4 — Reliability and recovery
 
-## Aggiornamento
-Arrestare la versione precedente, fare un backup e sovrascrivere i file applicativi. Conservare projects/, data/, workspace/ e .venv/. Il pacchetto contiene config.json con porta 10765, mock=false, development=true, web=true. Se il proprio JSON è personalizzato, conservarlo e aggiungere `"default_message_mode": "auto"` (il default vale anche se assente). Non occorrono migrazioni del database. Verificare che entrambe le CLI siano installate e autenticate. Le variabili API standard vengono rimosse dall'ambiente delle CLI; eventuali addebiti extra dipendono anche dalle impostazioni dei provider. Impostare mock=true per prove senza chiamate reali.
+Automatic routing keeps operational follow-ups (e.g. `done`, `finito`, `dammi comando C`) with the last agent when its response indicates a procedure. Explicit mentions and selected modes retain priority. Silence is not a failure: configurable `idle_thresholds_seconds` (60, 180, 300) only change the status display. Existing deadlines and technical timeouts remain. A persistent checkpoint in SQLite enables explicit recovery or transfer after Stop, failure, or restart. Recovery uses a read-only turn to inspect context and propose the next step, not automatic command replay. No additional CLI calls for monitoring. CLI sandbox and external tool restrictions still apply. Parallel recovery tracks the last started agent, not a full set of independent checkpoints.
 
-## Routing per messaggio
-Il selettore del composer vale per il singolo invio e torna alla modalità predefinita dopo l'invio. `default_message_mode` può essere `auto`, `codex`, `claude`, `sequential`, `parallel`, `manual`.
+## v0.8.3 — Copy controls and exclusive listener
 
-- Automatico: primo agente casuale se non esistono interventi precedenti, poi parte quello diverso dall'ultimo che ha risposto. Se un agente ha chiesto un chiarimento, parte invece quello. Il secondo agente interviene quando è utile o quando il moderatore ha chiesto il contributo di entrambi.
-- Solo GPT / Solo Claude: una sola CLI invocata. Un marcatore dell'agente non può autonomamente attivare l'altro.
-- Confronto sequenziale: primo agente casuale, poi alternanza, senza sovrapposizioni.
-- Analisi parallela: stesso snapshot iniziale, analisi indipendenti in sola lettura, barriera prima di qualunque replica, poi eventuale confronto sequenziale.
-- Solo annotazione: salva il messaggio senza invocare agenti, anche se contiene menzioni.
+Completed Markdown code blocks now have a language label and copy button. Agent replies can be copied as rendered plain text. The server binds exclusively before opening projects; a second instance on the same port exits without changing project data.
 
-Menzioni esplicite @gpt, @codex, @claude, @all, @tutti, @entrambi e nomi configurati prevalgono sul destinatario della modalità selezionata (eccetto Solo annotazione). Con entrambi i destinatari, la modalità parallela resta disponibile. Le menzioni in blocchi di codice e indirizzi email non vengono interpretate. In Automatico alcune espressioni esplicite come 'in parallelo', 'contemporaneamente', 'analisi indipendenti' e gli indirizzi iniziali 'GPT,' o 'Claude:' sono riconosciuti da regole, non da una chiamata AI. Non è comprensione semantica generale: usare il selettore o i tag nei casi ambigui. Una richiesta esplicita come '@gpt chiedi a Claude di verificare' autorizza una singola verifica del collega se GPT emette ASK_PEER. Altrimenti la menzione singola resta esclusiva.
 
-Gli agenti usano un marcatore finale interno: DONE (conclusione), ASK_USER (pausa per il moderatore), ASK_PEER (richiesta al collega autorizzato), AGREE (accordo), CONTINUE (replica utile). Senza marcatore si assume DONE. I marcatori non sono mostrati in chat ma rimangono nella cronologia grezza. Un semplice saluto rivolto a entrambi genera al massimo un intervento per agente. Il consenso è una dichiarazione degli agenti, non una verifica di correttezza. Le domande formulate nel testo ma non marcate ASK_USER possono non sospendere il confronto. I parametri precedenti turn_strategy e first_agent restano per compatibilità con il vecchio formato API, non governano il nuovo selettore.
+## v0.8.2 — Polling recovery hotfix
 
-## Tempo, streaming e file
-Durata e scadenza sono alternative; ora locale e offset vengono trasmessi a ogni invocazione. In modalità durata una richiesta testuale 'entro le HH:MM' può fissare l'orario. Nessun limite numerico dei turni. La scadenza nominale permette al turno corrente di completarsi; il successivo è conclusivo. Il limite assoluto dopo 300 secondi di tolleranza interrompe i processi e conserva il testo parziale disponibile. Il margine di conclusione predefinito è 90 secondi. Il timeout CLI per singola invocazione resta indipendente. Non è presente un tool MCP orologio dedicato.
+State polling no longer scans the filesystem or reads/renders SQLite data under the orchestration lock. A background file index refreshes every five seconds when polled and skips dependency/cache directories. A busy lock returns HTTP 503 promptly; the browser retries and clears stale polling errors on recovery. Existing databases and configuration are unchanged. Stop the old server before replacing application files; preserve projects and config.json. Active CLI work may be interrupted by restarting.
 
-Streaming tramite eventi JSON CLI e polling locale. Codex potrebbe non esporre token per token. L'inattività di 60 secondi è segnalata ma non prova un blocco. Gli eventi terminali chiudono il turno. Gli agenti ricevono istruzioni per pubblicare risultati in outputs/ mediante link Markdown relativi. I link esistenti in outputs/ e attachments/ vengono convertiti in download autenticati; Markdown con HTML grezzo e immagini remote disabilitati. Caricamento tramite selettore, drag & drop o incolla; massimo 10 allegati e 20 MB complessivi nell'interfaccia. Enter invia, Shift+Enter va a capo.
 
-## Progetti e sicurezza
-La sidebar consente creazione e recupero dei progetti. Un progetto attivo alla volta; il cambio è disabilitato durante una discussione. Ogni progetto contiene chat.sqlite, chat.jsonl, attachments/, workspace/, outputs/, logs/. Le sessioni CLI sono separate per progetto. Il riavvio recupera l'ultimo progetto. La vecchia cronologia viene copiata in default solo se manca il progetto default. Verificare il backup prima di eliminare dati precedenti.
+A local, human-moderated conversation workspace for Claude Code and OpenAI Codex. Discuss ideas, review files, or collaborate on code with two independent agents, using sequential or parallel analysis and a time budget instead of a fixed number of rounds.
 
-La CLI parte nella radice del progetto. Development permette modifiche secondo i permessi CLI; in modalità Discussion o nella fase parallela iniziale vengono richiesti permessi di sola lettura. Non costituiscono un confine assoluto: tool/MCP, sandbox e sistema operativo possono avere permessi ulteriori. Non usare contenuti non fidati in development. Non pubblicare dati riservati, credenziali o progetti; .gitignore esclude i dati locali. La configurazione è globale. 
+## No direct inference API integration
 
-## Verifiche
-`python -m unittest -v` verifica routing, menzioni, selezione per messaggio, pause, delega, barriera parallela, deadline, consenso, persistenza, allegati, rendering e completamento CLI simulato. Le CLI reali e la terminazione dei processi Windows devono essere collaudate sul PC. Sono ancora presenti warning Python sulla chiusura di due stream nel test del processo terminale simulato.
+The application launches the official local CLI executables. It does not call provider inference APIs directly, require API keys, implement OAuth, or read or store provider tokens. The clients still communicate with their respective remote services. Account plans, quotas, extra usage charges, provider configuration and terms apply. This is not a guarantee of free or unlimited inference. In particular, Anthropic restricts third-party routing of certain subscription credentials; do not use or distribute this integration for such accounts unless permitted. See [Anthropic legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) and [OpenAI Codex documentation](https://developers.openai.com/codex/). This project is independent and not endorsed by either provider.
+
+## Quick start
+
+1. Install Python 3.10+ and, if installing the CLIs via npm, Node.js/npm. Clone or extract the repository.
+2. Run `setup.bat` on Windows or `bash setup.sh` on Linux/macOS. It checks both clients and offers installation of missing official npm packages with confirmation. This modifies global npm packages only with your consent.
+3. Where permitted, authenticate independently in your terminal using `claude auth login` and `codex login`. Select the intended account. Use `claude auth status`, `codex login status` and `/status` inside each CLI to verify the identity and plan. Do not enter credentials in AgentAgora. The setup assistant never logs out accounts or switches them automatically.
+4. Run `start.bat` or `bash start.sh`. The launcher creates a virtual environment and installs dependencies. Open http://127.0.0.1:10765. Use **Setup CLI** in the sidebar to refresh detected versions and authentication methods. These checks do not invoke model inference and cannot guarantee billing mode or eligibility.
+5. For a cost-free UI test set `"mock": true` in `config.json` before startup. For authorized real CLI usage set `"mock": false`.
+
+## Features
+
+- Persistent projects with isolated histories, attachments and output directories (not a security sandbox).
+- Per-message routing: automatic, single agent, sequential discussion, independent parallel analysis, or annotation only.
+- Mentions: `@gpt`, `@claude`, `@all`. Explicit recipients take precedence except annotation mode.
+- Time budget or absolute deadline, concluding phase, five-minute default grace period, manual stop.
+- Markdown, streaming events, file uploads/downloads, Enter to send, Shift+Enter for newline.
+
+## Configuration and upgrades
+
+Keep your existing `config.json` when upgrading, along with `projects/`, `data/`, `workspace/` and `.venv/`. Stop the server and back up your files before replacing source files. Default port 10765. `development` grants requested write permissions and `web` controls requested web access; actual CLI and MCP permissions may differ. Use `development: false` for discussion and avoid untrusted files with write-enabled agents. Configuration is global. One active discussion at a time.
+
+The launcher strips selected API-key and provider environment variables from subprocesses without changing system settings. Other credential sources, CLI configuration and MCP servers may still affect billing or permissions. Verify them independently. Local project data and CLI logs may contain sensitive content; do not commit them. Agents can send relevant content to remote providers. Do not expose the HTTP server to other hosts. See [Italian documentation](README.it.md) for the detailed routing and timing behavior.
+
+## v0.7.1 — Setup hotfix
+
+The setup status check now shares the authenticated chat request helper. Missing or stale session tokens produce HTTP 401 instead of a misleading HTTP 404. The backend version appears in the header and startup console. The setup dialog is opened automatically only for an unconfigured empty chat; existing conversations are not interrupted. Use Setup CLI for manual checks. If a browser tab belongs to a previous server session, reload it after restarting. HTTP client disconnects are handled without an unnecessary traceback.
+
+## Tests
+
+`python -m unittest -v` runs offline regression tests. Real provider login, streaming, Windows process termination and billing are not covered by offline tests.
+
+## License and name
+
+MIT license for project source, not third-party clients. AgentAgora is a provisional name; no trademark clearance is claimed.
+
+## v0.8 — Decision Graph and shared memory
+
+Open **Decision Graph** in the header to explore claims, hypotheses, challenges, evidence, revisions and proposed decisions. Each node references its originating message and agent. Click a node to inspect links and sources, jump to the original message, or approve/reject a proposed decision. Review changes are recorded; agent agreement does not imply correctness. Evidence is self-reported and unverified. Export the graph and review history as JSON. When optional live extraction is enabled (`graph_auto: true`), structured blocks are hidden in chat and parsed locally without an extra inference request. The bounded memory of recent nodes (prioritizing approved decisions) and relationships is included in subsequent prompts. Existing conversations are preserved, but historical messages are not automatically backfilled. As of v0.8.1, the on-demand extractor described below also populates the graph from ordinary messages. To see illustrative nodes without calling providers, set `mock: true`, choose a disposable project and send `demo decision graph` to one agent.
+
+### Guarded file access (v0.8)
+
+Both CLIs now start in the selected project's `outputs/` directory, rather than its root. Final artifacts should be written directly in the current directory; links in chat remain project-relative (`outputs/result.zip`). Existing attachments and workspace files remain in place and may be read as `../attachments/` and `../workspace/`. In Development, the requested writable scope is outputs; in Discussion and independent analysis, no writes are requested. The first opening of each existing project migrates the database and resets its CLI session pointers once because the working directory changed; message history and files are preserved. Provider-specific session context from before the migration is not automatically resumed.
+
+`guarded_tools` defaults to `true`, even if absent from an old config. Claude is launched with a limited built-in tool set and a PreToolUse hook checking resolved file paths, disallowing shell and other tools and blocking writes outside outputs. Web tools are conditional on `web`. Codex requests `workspace-write` or `read-only`, no approvals and no additional configured writable roots. Hash checks detect changes to selected application source/configuration files at turn end and stop the discussion. These checks are **not a security boundary or proof of OS isolation**; external tools, hooks, plugins, CLI configuration and native sandbox behavior may differ. The app does not set Windows ACLs, create a separate OS user, or guarantee that agents cannot access or change other files. Do not execute untrusted tasks on a sensitive host. For strong isolation, use a dedicated VM or restricted OS account and verified permissions; do not grant the agents access to application sources or other projects. `guarded_tools: false` restores Claude's extended tool selection in Development at increased risk, not a recommended default. The hook and real Codex sandbox must be validated on the target Windows installation.
+
+## v0.8.1 — On-demand Decision Graph
+Open Decision Graph, choose GPT or Claude, and click Generate / update. The first run reads the full SQLite conversation, not just the recent context window. Subsequent runs process new messages; Reanalyze all merges results without deleting reviews. Exact duplicate titles for the same source message and type are reused; semantic duplicates may remain. Each extraction uses a fresh read-only CLI session, not the existing chat session. No separate inference API integration. Extraction consumes subscription usage. Stop cancels extraction; completed batches remain and retry rescans unfinished history. Alternatively send `@gpt genera il decision graph` or `@claude genera il decision graph`. Automatic extraction in ordinary chat is off by default (`graph_auto: false`). Mock mode returns an empty extraction; use real CLI for meaningful results. Evidence remains unverified.

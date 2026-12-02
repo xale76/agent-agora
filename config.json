@@ -20,5 +20,12 @@
   "turn_strategy": "auto",
   "first_agent": "claude",
   "deadline_grace_seconds": 300,
-  "default_message_mode": "auto"
+  "default_message_mode": "auto",
+  "guarded_tools": false,
+  "graph_auto": true,
+  "idle_thresholds_seconds": [
+    60,
+    180,
+    300
+  ]
 }
